@@ -9,7 +9,6 @@ import chokidar from 'chokidar';
 import { redBright } from 'colorette';
 import fs from 'fs-extra';
 import kill from 'kill-port';
-import isEmpty from 'lodash/isEmpty';
 import isNil from 'lodash/isNil';
 import { Server } from 'socket.io';
 
@@ -29,11 +28,8 @@ export class Reloader {
     });
 
     private changed_files: string[] = [];
-    private first_reload_completed = false;
     private reload_attempts: number = 0;
-    private listening: boolean = false;
-    private attempted_to_reload_once_while_listening = false;
-    private reload_delay = 750;
+    private is_connected_to_advanced_extension_reloader: boolean = false;
 
     public constructor(options?: { port?: number; watch_dir?: string }) {
         this.port = options && options.port ? options.port : this.port;
@@ -53,22 +49,26 @@ export class Reloader {
 
     private listen = (): void => {
         const io = this.httpserver.listen(this.port, () => {
-            this.listening = true;
+            // Track connections
+            this.io.on('connection', (socket) => {
+                this.is_connected_to_advanced_extension_reloader = true;
+                this.reload_attempts = 0;
 
-            setTimeout(() => {
-                this.reload_delay = 100;
-            }, this.reload_delay); // Delay is 1.5 the reconnectionDelayMax: 500 in the Advanced Extension Reloader extension. It's needed to make sure that the Advanced Extension Reloader is connected to server before sending a reload message.
+                socket.on('disconnect', () => {
+                    this.is_connected_to_advanced_extension_reloader = false;
+                    this.reload_attempts = 0;
+                });
+            });
         });
 
         //> probably never get to this point since now I use kill-port above
         io.on('error', (error) => {
-            //
             console.log(
                 redBright(
                     `[Advanced Extension Reloader Watch 2 error] Unable to connect to port ${this.port}.`,
                 ),
             );
-            //
+
             console.log(error);
 
             process.exit(1);
@@ -99,7 +99,6 @@ export class Reloader {
                 .on('change', watch_callback)
                 .on('unlink', watch_callback);
         } catch {
-            //
             console.log(
                 redBright(
                     "[Advanced Extension Reloader Watch 2 error] Directory provided in the watch_dir property doesn't exist.",
@@ -110,62 +109,28 @@ export class Reloader {
         }
     };
 
-    public reload = (
-        {
-            extension_id,
-            hard = true,
-            all_tabs = false,
-            always_open_popup = false,
-            play_notifications = false,
-            min_interval_between_extension_reloads = 500,
-            delay_after_extension_reload = 1000,
-            delay_after_tab_reload = 2000,
-            listen_message_response_timeout = 400,
-            manifest_path = false,
-            hard_paths = [],
-            soft_paths = [],
-            all_tabs_paths = [],
-            one_tab_paths = [],
-            always_open_popup_paths = [],
-        }: Options = {},
-        reloading_from_advanced_extension_reloader_watch_1: boolean = false,
-    ): boolean => {
+    public reload = ({
+        extension_id,
+        hard = true,
+        all_tabs = false,
+        always_open_popup = false,
+        play_notifications = false,
+        min_interval_between_extension_reloads = 500,
+        delay_after_extension_reload = 1000,
+        delay_after_tab_reload = 2000,
+        listen_message_response_timeout = 400,
+        manifest_path = false,
+        hard_paths = [],
+        soft_paths = [],
+        all_tabs_paths = [],
+        one_tab_paths = [],
+        always_open_popup_paths = [],
+    }: Options = {}): boolean => {
         let manifest_json_is_valid: boolean = false;
 
-        if (
-            !reloading_from_advanced_extension_reloader_watch_1 &&
-            this.reload_attempts <= 50 &&
-            ((isEmpty(this.changed_files) && this.first_reload_completed) ||
-                !this.listening ||
-                !this.attempted_to_reload_once_while_listening)
-        ) {
-            this.reload_attempts += 1;
-            this.attempted_to_reload_once_while_listening = this.listening;
-
-            setTimeout(() => {
-                this.reload({
-                    extension_id,
-                    hard,
-                    all_tabs,
-                    always_open_popup,
-                    play_notifications,
-                    min_interval_between_extension_reloads,
-                    delay_after_extension_reload,
-                    delay_after_tab_reload,
-                    listen_message_response_timeout,
-                    manifest_path,
-                    hard_paths,
-                    soft_paths,
-                    all_tabs_paths,
-                    one_tab_paths,
-                    always_open_popup_paths,
-                });
-            }, this.reload_delay);
-        } else {
-            this.first_reload_completed = true;
+        if (this.is_connected_to_advanced_extension_reloader) {
             this.reload_attempts = 0;
 
-            //
             const check_if_manifest_json_is_valid = (): boolean => {
                 let manifest_json_is_valid_2: boolean = true;
 
@@ -186,7 +151,6 @@ export class Reloader {
                             this.play_manifest_error_notification({ extension_id });
                         }
 
-                        //
                         console.log(
                             redBright(
                                 '[Advanced Extension Reloader Watch 2 error] manifest.json is not valid. Extension was not reloaded.',
@@ -240,6 +204,29 @@ export class Reloader {
             }
 
             this.changed_files = [];
+        } else if (this.reload_attempts <= 50) {
+            // If not connected to Advanced Extension Reloader extension now try to reload after delay again. See advanced-extension-reloader watch.ts
+            this.reload_attempts += 1;
+
+            setTimeout(() => {
+                this.reload({
+                    extension_id,
+                    hard,
+                    all_tabs,
+                    always_open_popup,
+                    play_notifications,
+                    min_interval_between_extension_reloads,
+                    delay_after_extension_reload,
+                    delay_after_tab_reload,
+                    listen_message_response_timeout,
+                    manifest_path,
+                    hard_paths,
+                    soft_paths,
+                    all_tabs_paths,
+                    one_tab_paths,
+                    always_open_popup_paths,
+                });
+            }, 100);
         }
 
         return manifest_json_is_valid;

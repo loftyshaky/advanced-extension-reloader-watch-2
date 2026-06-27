@@ -1,41 +1,41 @@
+import type { Browser, Runtime } from 'webextension-polyfill';
+
 import { allowed_advanced_extension_reloader_ids } from './allowed_advanced_extension_reloader_ids';
 
-export default class Listener {
-    private gl = self as any;
-    private we =
-        typeof this.gl.chrome !== 'undefined' && (this.gl as any).chrome.runtime
-            ? this.gl.chrome
-            : this.gl.browser;
+// oxlint-disable-next-line typescript/no-explicit-any
+const gl = self as Record<string, any>;
+const we: Browser =
+    // oxlint-disable-next-line typescript/no-explicit-any
+    typeof gl.chrome !== 'undefined' && (gl as Record<string, any>).chrome.runtime
+        ? gl.chrome
+        : gl.browser;
 
-    public listen = () => {
-        this.we.runtime.onMessageExternal.addListener(
-            (msg: any, sender: any, sendResponse: any): any => {
-                const msg_str: string = msg.msg;
-                const sender_is_advanced_extension_reloader_extension: boolean =
-                    allowed_advanced_extension_reloader_ids.includes(sender.id);
+we.runtime.onMessageExternal.addListener(
+    // oxlint-disable-next-line typescript/no-explicit-any
+    (msg: any, sender: Runtime.MessageSender): boolean | Promise<any> => {
+        const msg_str: string = msg.msg;
+        const sender_is_advanced_extension_reloader_extension: boolean = sender.id
+            ? allowed_advanced_extension_reloader_ids.includes(sender.id)
+            : false;
+        console.log(sender.id, sender_is_advanced_extension_reloader_extension, sender);
+        if (sender_is_advanced_extension_reloader_extension) {
+            if (msg_str === 'reload_extension') {
+                we.runtime.reload();
 
-                if (sender_is_advanced_extension_reloader_extension) {
-                    if (msg_str === 'reload_extension') {
-                        sendResponse(true);
+                return true;
+            } else if (msg_str === 'open_popup') {
+                return we.action
+                    .openPopup()
+                    .then(() => true)
+                    .catch(() => undefined);
+            } else if (msg_str === 'check_if_popup_is_open') {
+                return we.runtime
+                    .getContexts({ contextTypes: ['POPUP'] })
+                    .then((contexts: Runtime.ExtensionContext[]) => contexts.length !== 0)
+                    .catch(() => undefined);
+            }
+        }
 
-                        this.we.runtime.reload();
-                    } else if (msg_str === 'open_popup') {
-                        sendResponse(true);
-
-                        this.we.action.openPopup(undefined, () => {
-                            // eslint-disable-next-line no-empty, prettier/prettier
-                            if (this.we.runtime.lastError) {}
-                        });
-                    } else if (msg_str === 'check_if_popup_is_open') {
-                        this.we.runtime.getContexts(
-                            { contextTypes: ['POPUP'] },
-                            (contexts: any) => {
-                                sendResponse(contexts.length !== 0);
-                            },
-                        );
-                    }
-                }
-            },
-        );
-    };
-}
+        return false;
+    },
+);

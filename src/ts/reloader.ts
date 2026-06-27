@@ -1,17 +1,23 @@
-import path from 'path';
-import isNil from 'lodash/isNil';
-import isEmpty from 'lodash/isEmpty';
-import fs from 'fs-extra';
-import chokidar from 'chokidar';
-import { createServer } from 'http';
-import { Server } from 'socket.io';
-import kill from 'kill-port';
-import { redBright } from 'colorette';
+import 'engine.io';
 
-import { Options } from './interfaces';
+import type { Options } from './interfaces';
+
+import { createServer } from 'http';
+import path from 'path';
+
+import chokidar from 'chokidar';
+import { redBright } from 'colorette';
+import fs from 'fs-extra';
+import kill from 'kill-port';
+import isEmpty from 'lodash/isEmpty';
+import isNil from 'lodash/isNil';
+import { Server } from 'socket.io';
+
+import type { t } from '@loftyshaky/shared/shared_clean';
+
 import { allowed_advanced_extension_reloader_origins } from './allowed_advanced_extension_reloader_ids';
 
-export default class Reloader {
+export class Reloader {
     private port: number = 7220;
     private watch_dir: string = 'src';
 
@@ -56,13 +62,13 @@ export default class Reloader {
 
         //> probably never get to this point since now I use kill-port above
         io.on('error', (error) => {
-            // eslint-disable-next-line no-console
+            //
             console.log(
                 redBright(
                     `[Advanced Extension Reloader Watch 2 error] Unable to connect to port ${this.port}.`,
                 ),
             );
-            // eslint-disable-next-line no-console
+            //
             console.log(error);
 
             process.exit(1);
@@ -93,7 +99,7 @@ export default class Reloader {
                 .on('change', watch_callback)
                 .on('unlink', watch_callback);
         } catch {
-            // eslint-disable-next-line no-console
+            //
             console.log(
                 redBright(
                     "[Advanced Extension Reloader Watch 2 error] Directory provided in the watch_dir property doesn't exist.",
@@ -159,7 +165,7 @@ export default class Reloader {
             this.first_reload_completed = true;
             this.reload_attempts = 0;
 
-            // eslint-disable-next-line no-loop-func
+            //
             const check_if_manifest_json_is_valid = (): boolean => {
                 let manifest_json_is_valid_2: boolean = true;
 
@@ -169,7 +175,7 @@ export default class Reloader {
                             ? path.normalize(manifest_path)
                             : path.resolve(this.watch_dir, 'manifest.json');
 
-                    const manifest_json: any = fs.readJsonSync(manifest_path_absolute, {
+                    const manifest_json: t.AnyRecord = fs.readJsonSync(manifest_path_absolute, {
                         throws: false,
                     });
 
@@ -180,7 +186,7 @@ export default class Reloader {
                             this.play_manifest_error_notification({ extension_id });
                         }
 
-                        // eslint-disable-next-line no-console
+                        //
                         console.log(
                             redBright(
                                 '[Advanced Extension Reloader Watch 2 error] manifest.json is not valid. Extension was not reloaded.',

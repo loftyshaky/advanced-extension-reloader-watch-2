@@ -19,21 +19,38 @@ import { allowed_advanced_extension_reloader_origins } from './allowed_advanced_
 export class Reloader {
     private port: number = 7220;
     private watch_dir: string = 'src';
+    private firefox_advanced_extension_reloader_internal_uuids: string[] = [];
 
     private httpserver = createServer();
-    private io = new Server(this.httpserver, {
-        cors: {
-            origin: allowed_advanced_extension_reloader_origins,
-        },
-    });
+    private io: Server;
 
     private changed_files: string[] = [];
     private reload_attempts: number = 0;
     private is_connected_to_advanced_extension_reloader: boolean = false;
 
-    public constructor(options?: { port?: number; watch_dir?: string }) {
+    public constructor(options?: {
+        port?: number;
+        watch_dir?: string;
+        firefox_advanced_extension_reloader_internal_uuids?: string[];
+    }) {
         this.port = options && options.port ? options.port : this.port;
         this.watch_dir = options && options.watch_dir ? options.watch_dir : this.watch_dir;
+        this.firefox_advanced_extension_reloader_internal_uuids =
+            options && options.firefox_advanced_extension_reloader_internal_uuids
+                ? options.firefox_advanced_extension_reloader_internal_uuids
+                : this.firefox_advanced_extension_reloader_internal_uuids;
+
+        this.httpserver = createServer();
+        this.io = new Server(this.httpserver, {
+            cors: {
+                origin: [
+                    ...allowed_advanced_extension_reloader_origins,
+                    ...this.firefox_advanced_extension_reloader_internal_uuids.map(
+                        (uuid: string) => `moz-extension://${uuid}`,
+                    ),
+                ],
+            },
+        });
 
         // kill process running on port
         kill(this.port, 'tcp')

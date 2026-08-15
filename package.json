@@ -36,7 +36,8 @@
         "fix": "oxfmt && oxlint && tsc --noEmit",
         "format_cur": "oxfmt",
         "lint_cur": "oxlint --fix",
-        "fix_cur": "powershell -File node_modules\\@loftyshaky\\shared\\build\\ps1\\fix_cur.ps1"
+        "fix_cur": "powershell -File node_modules\\@loftyshaky\\shared\\build\\ps1\\fix_cur.ps1",
+        "pub": "npm publish --access public"
     },
     "dependencies": {
         "@loftyshaky/shared": "^2.7.0",

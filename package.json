@@ -31,7 +31,7 @@
         "fix_cur": "powershell -File node_modules\\@loftyshaky\\shared\\build\\ps1\\fix_cur.ps1"
     },
     "dependencies": {
-        "@loftyshaky/shared": "^2.2.0",
+        "@loftyshaky/shared": "^2.7.0",
         "chokidar": "^5.0.0",
         "colorette": "^2.0.20",
         "fs-extra": "^11.3.5",

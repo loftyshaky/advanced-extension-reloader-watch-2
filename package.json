@@ -1,5 +1,13 @@
 {
     "name": "advanced-extension-reloader-watch-2",
+    "version": "2.1.0",
+    "description": "-",
+    "license": "MIT",
+    "author": "loftyshaky",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/loftyshaky/advanced-extension-reloader-watch-2.git"
+    },
     "exports": {
         "./reloader": {
             "import": "./reloader.es.mjs",

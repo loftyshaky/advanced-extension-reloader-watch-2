@@ -40,7 +40,7 @@
         "pub": "npm publish --access public"
     },
     "dependencies": {
-        "@loftyshaky/shared": "^2.7.0",
+        "@loftyshaky/shared": "^2.7.1",
         "acorn": "^8.18.0",
         "chokidar": "^5.0.0",
         "colorette": "^2.0.20",

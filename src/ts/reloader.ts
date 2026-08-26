@@ -5,6 +5,7 @@ import type { Options } from './interfaces';
 import { createServer } from 'http';
 import path from 'path';
 
+import { parse } from 'acorn';
 import chokidar from 'chokidar';
 import { redBright } from 'colorette';
 import fs from 'fs-extra';
@@ -132,6 +133,7 @@ export class Reloader {
         all_tabs = false,
         always_open_popup = false,
         play_notifications = false,
+        validate_javascript = false,
         min_interval_between_extension_reloads = 500,
         delay_after_extension_reload = 1000,
         delay_after_tab_reload = 2000,
@@ -143,7 +145,7 @@ export class Reloader {
         one_tab_paths = [],
         always_open_popup_paths = [],
     }: Options = {}): boolean => {
-        let manifest_json_is_valid: boolean = false;
+        let code_is_valid: boolean = false;
 
         if (this.is_connected_to_advanced_extension_reloader) {
             this.reload_attempts = 0;
@@ -179,6 +181,63 @@ export class Reloader {
                 return manifest_json_is_valid_2;
             };
 
+            const check_if_code_is_valid = ({
+                filetype,
+                error_message_filetype,
+            }: {
+                filetype: string;
+                error_message_filetype: string;
+            }): boolean => {
+                let code_is_valid_2: boolean = this.changed_files.every((changed_file: string) => {
+                    const filename: string = path.normalize(changed_file);
+
+                    const code = fs.readFileSync(filename, 'utf8');
+                    const is_this_filetype: boolean =
+                        filetype === 'js'
+                            ? filename.endsWith('.js') || filename.endsWith('.mjs')
+                            : filename.endsWith(`.${filetype}`);
+
+                    if (!is_this_filetype) {
+                        return true;
+                    }
+
+                    if (filetype === 'js') {
+                        let script_is_valid = false;
+                        let module_is_valid = false;
+
+                        try {
+                            parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
+
+                            script_is_valid = true;
+                            // oxlint-disable-next-line no-unused-vars
+                        } catch (error_obj: unknown) {}
+
+                        try {
+                            parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+
+                            module_is_valid = true;
+                            // oxlint-disable-next-line no-unused-vars
+                        } catch (error_obj: unknown) {}
+
+                        return !validate_javascript || script_is_valid || module_is_valid;
+                    }
+                });
+
+                if (!code_is_valid_2) {
+                    if (play_notifications) {
+                        this.play_error_notification({ extension_id });
+                    }
+
+                    console.log(
+                        redBright(
+                            `[Advanced Extension Reloader Watch 2 error] ${error_message_filetype} is not valid. Extension was not reloaded.`,
+                        ),
+                    );
+                }
+
+                return code_is_valid_2;
+            };
+
             const hard_final = hard
                 ? this.check_if_matched_filename({
                       val: hard,
@@ -204,9 +263,19 @@ export class Reloader {
                 paths: always_open_popup_paths,
             });
 
-            manifest_json_is_valid = check_if_manifest_json_is_valid();
+            const manifest_json_is_valid = check_if_manifest_json_is_valid();
+            const js_is_valid = check_if_code_is_valid({
+                filetype: 'js',
+                error_message_filetype: 'Javascript',
+            });
+            const html_is_valid = check_if_code_is_valid({
+                filetype: 'html',
+                error_message_filetype: 'HTML',
+            });
 
-            if (manifest_json_is_valid) {
+            code_is_valid = manifest_json_is_valid && js_is_valid && html_is_valid;
+
+            if (code_is_valid) {
                 this.io.sockets.emit('reload_app', {
                     extension_id,
                     hard: hard_final,
@@ -246,7 +315,7 @@ export class Reloader {
             }, 100);
         }
 
-        return manifest_json_is_valid;
+        return code_is_valid;
     };
 
     public play_error_notification = ({ extension_id }: { extension_id?: string } = {}): void => {

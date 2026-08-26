@@ -4,6 +4,7 @@ export interface Options {
     all_tabs?: boolean;
     always_open_popup?: boolean;
     play_notifications?: boolean;
+    validate_javascript?: boolean;
     min_interval_between_extension_reloads?: number;
     delay_after_extension_reload?: number;
     delay_after_tab_reload?: number;

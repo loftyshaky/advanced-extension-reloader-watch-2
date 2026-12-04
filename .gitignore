@@ -1,5 +1,3 @@
 node_modules
 dist/*
 .env
-!listener.es.mjs
-!listener.umd.js

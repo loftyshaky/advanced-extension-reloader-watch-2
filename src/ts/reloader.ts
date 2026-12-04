@@ -17,6 +17,29 @@ import type { t } from '@loftyshaky/shared/shared_clean';
 
 import { allowed_advanced_extension_reloader_origins } from './allowed_advanced_extension_reloader_ids';
 
+/**
+ *
+ * @param code content of a JavaScript file
+ */
+function validateJsCode(code: string): boolean {
+    try {
+        parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
+
+        // oxlint-disable-next-line no-unused-vars
+    } catch (error_obj: unknown) {
+        return false;
+    }
+
+    try {
+        parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+        // oxlint-disable-next-line no-unused-vars
+    } catch (error_obj: unknown) {
+        return false;
+    }
+
+    return true;
+}
+
 export class Reloader {
     private port: number = 7220;
     private watch_dir: string = 'src';
@@ -181,61 +204,53 @@ export class Reloader {
                 return manifest_json_is_valid_2;
             };
 
-            const check_if_code_is_valid = ({
-                filetype,
-                error_message_filetype,
-            }: {
-                filetype: string;
-                error_message_filetype: string;
-            }): boolean => {
-                let code_is_valid_2: boolean = this.changed_files.every((changed_file: string) => {
-                    const filename: string = path.normalize(changed_file);
+            const check_if_code_is_valid = (...checkedFiletypes: string[]): boolean => {
+                checkedFiletypes = checkedFiletypes.map((filetype) => filetype.toLowerCase());
 
-                    const code = fs.readFileSync(filename, 'utf8');
-                    const is_this_filetype: boolean =
-                        filetype === 'js'
-                            ? filename.endsWith('.js') || filename.endsWith('.mjs')
-                            : filename.endsWith(`.${filetype}`);
+                function fileIsValid(filePath: string, checkedFiletyped: string): boolean {
+                    const filename: string = path.normalize(filePath);
 
-                    if (!is_this_filetype) {
-                        return true;
+                    if (checkedFiletyped === 'js') {
+                        const code = fs.readFileSync(filename, 'utf8');
+                        if (!validate_javascript || validateJsCode(code)) {
+                            return true;
+                        }
                     }
-
-                    if (filetype === 'js') {
-                        let script_is_valid = false;
-                        let module_is_valid = false;
-
-                        try {
-                            parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
-
-                            script_is_valid = true;
-                            // oxlint-disable-next-line no-unused-vars
-                        } catch (error_obj: unknown) {}
-
-                        try {
-                            parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
-
-                            module_is_valid = true;
-                            // oxlint-disable-next-line no-unused-vars
-                        } catch (error_obj: unknown) {}
-
-                        return !validate_javascript || script_is_valid || module_is_valid;
-                    }
-                });
-
-                if (!code_is_valid_2) {
-                    if (play_notifications) {
-                        this.play_error_notification({ extension_id });
-                    }
-
-                    console.log(
-                        redBright(
-                            `[Advanced Extension Reloader Watch 2 error] ${error_message_filetype} is not valid. Extension was not reloaded.`,
-                        ),
-                    );
+                    return true;
+                }
+                const errorFiletypes = checkedFiletypes.filter((filetype) =>
+                    this.changed_files
+                        .filter(
+                            (filePath) =>
+                                filePath.endsWith(filetype) ||
+                                (filetype === 'js' && filePath.endsWith('.mjs')),
+                        )
+                        .some((filePath) => !fileIsValid(filePath, filetype)),
+                );
+                if (errorFiletypes.length === 0) {
+                    return true;
                 }
 
-                return code_is_valid_2;
+                if (play_notifications) {
+                    this.play_error_notification({ extension_id });
+                }
+
+                console.log(
+                    redBright(
+                        `[Advanced Extension Reloader Watch 2 error${errorFiletypes.length > 1 ? 's' : ''}] ${errorFiletypes
+                            .map(
+                                (type) =>
+                                    ({
+                                        js: 'JavaScript',
+                                        html: 'HTML',
+                                    })[type] ?? type,
+                            )
+                            .join(
+                                ', ',
+                            )} ${errorFiletypes.length > 1 ? 'are' : 'is'} not valid. Extension was not reloaded.`,
+                    ),
+                );
+                return false;
             };
 
             const hard_final = hard
@@ -264,16 +279,8 @@ export class Reloader {
             });
 
             const manifest_json_is_valid = check_if_manifest_json_is_valid();
-            const js_is_valid = check_if_code_is_valid({
-                filetype: 'js',
-                error_message_filetype: 'Javascript',
-            });
-            const html_is_valid = check_if_code_is_valid({
-                filetype: 'html',
-                error_message_filetype: 'HTML',
-            });
 
-            code_is_valid = manifest_json_is_valid && js_is_valid && html_is_valid;
+            code_is_valid = manifest_json_is_valid && check_if_code_is_valid('html', 'js');
 
             if (code_is_valid) {
                 this.io.sockets.emit('reload_app', {

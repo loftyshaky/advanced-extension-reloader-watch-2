@@ -17,29 +17,6 @@ import type { t } from '@loftyshaky/shared/shared_clean';
 
 import { allowed_advanced_extension_reloader_origins } from './allowed_advanced_extension_reloader_ids';
 
-/**
- *
- * @param code content of a JavaScript file
- */
-function validateJsCode(code: string): boolean {
-    try {
-        parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
-
-        // oxlint-disable-next-line no-unused-vars
-    } catch (error_obj: unknown) {
-        return false;
-    }
-
-    try {
-        parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
-        // oxlint-disable-next-line no-unused-vars
-    } catch (error_obj: unknown) {
-        return false;
-    }
-
-    return true;
-}
-
 export class Reloader {
     private port: number = 7220;
     private watch_dir: string = 'src';
@@ -195,7 +172,7 @@ export class Reloader {
 
                         console.log(
                             redBright(
-                                '[Advanced Extension Reloader Watch 2 error] manifest.json is not valid. Extension was not reloaded.',
+                                '[Advanced Extension Reloader Watch 2 error] manifest.json file is not valid. Extension was not reloaded.',
                             ),
                         );
                     }
@@ -204,30 +181,21 @@ export class Reloader {
                 return manifest_json_is_valid_2;
             };
 
-            const check_if_code_is_valid = (...checkedFiletypes: string[]): boolean => {
-                checkedFiletypes = checkedFiletypes.map((filetype) => filetype.toLowerCase());
+            const check_if_code_is_valid = (): boolean => {
+                const file_is_valid = ({ file_path }: { file_path: string }): boolean => {
+                    const filename: string = path.normalize(file_path);
+                    const code = fs.readFileSync(filename, 'utf8');
 
-                function fileIsValid(filePath: string, checkedFiletyped: string): boolean {
-                    const filename: string = path.normalize(filePath);
+                    return !validate_javascript || this.validate_js_code({ code });
+                };
 
-                    if (checkedFiletyped === 'js') {
-                        const code = fs.readFileSync(filename, 'utf8');
-                        if (!validate_javascript || validateJsCode(code)) {
-                            return true;
-                        }
-                    }
-                    return true;
-                }
-                const errorFiletypes = checkedFiletypes.filter((filetype) =>
-                    this.changed_files
-                        .filter(
-                            (filePath) =>
-                                filePath.endsWith(filetype) ||
-                                (filetype === 'js' && filePath.endsWith('.mjs')),
-                        )
-                        .some((filePath) => !fileIsValid(filePath, filetype)),
-                );
-                if (errorFiletypes.length === 0) {
+                const errored_js_files_length: number = this.changed_files.filter(
+                    (file_path) =>
+                        (file_path.endsWith('.js') || file_path.endsWith('.mjs')) &&
+                        !file_is_valid({ file_path }),
+                ).length;
+
+                if (errored_js_files_length === 0) {
                     return true;
                 }
 
@@ -235,21 +203,15 @@ export class Reloader {
                     this.play_error_notification({ extension_id });
                 }
 
+                const plural: string = `${errored_js_files_length > 1 ? 's' : ''}`;
+                const to_be: string = errored_js_files_length > 1 ? 'are' : 'is';
+
                 console.log(
                     redBright(
-                        `[Advanced Extension Reloader Watch 2 error${errorFiletypes.length > 1 ? 's' : ''}] ${errorFiletypes
-                            .map(
-                                (type) =>
-                                    ({
-                                        js: 'JavaScript',
-                                        html: 'HTML',
-                                    })[type] ?? type,
-                            )
-                            .join(
-                                ', ',
-                            )} ${errorFiletypes.length > 1 ? 'are' : 'is'} not valid. Extension was not reloaded.`,
+                        `[Advanced Extension Reloader Watch 2 error] JavaScript file${plural} ${to_be} not valid. Extension was not reloaded.`,
                     ),
                 );
+
                 return false;
             };
 
@@ -280,7 +242,7 @@ export class Reloader {
 
             const manifest_json_is_valid = check_if_manifest_json_is_valid();
 
-            code_is_valid = manifest_json_is_valid && check_if_code_is_valid('html', 'js');
+            code_is_valid = manifest_json_is_valid && check_if_code_is_valid();
 
             if (code_is_valid) {
                 this.io.sockets.emit('reload_app', {
@@ -384,5 +346,25 @@ export class Reloader {
         );
 
         return match_val;
+    };
+
+    private validate_js_code = ({ code }: { code: string }): boolean => {
+        try {
+            parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
+
+            // oxlint-disable-next-line no-unused-vars
+        } catch (error_obj: unknown) {
+            return false;
+        }
+
+        try {
+            parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+
+            // oxlint-disable-next-line no-unused-vars
+        } catch (error_obj: unknown) {
+            return false;
+        }
+
+        return true;
     };
 }

@@ -241,8 +241,11 @@ export class Reloader {
             });
 
             const manifest_json_is_valid = check_if_manifest_json_is_valid();
-
-            code_is_valid = manifest_json_is_valid && check_if_code_is_valid();
+            const changed_file_is_aerconfig: boolean = this.changed_files.every((file_path) =>
+                file_path.endsWith('aerconfig.json'),
+            );
+            code_is_valid =
+                manifest_json_is_valid && check_if_code_is_valid() && !changed_file_is_aerconfig;
 
             if (code_is_valid) {
                 this.io.sockets.emit('reload_app', {

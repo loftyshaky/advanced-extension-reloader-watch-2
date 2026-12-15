@@ -81,6 +81,7 @@ const config = defineConfig(({ mode }) => {
                         {
                             src: [
                                 path.posix.join(app_root, 'package.json'),
+                                path.posix.join(app_root, 'README.md'),
                                 path.posix.join(app_root, 'LICENSE.md'),
                             ],
                             dest: dest_path,

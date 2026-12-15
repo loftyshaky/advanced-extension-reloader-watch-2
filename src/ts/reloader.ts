@@ -351,20 +351,17 @@ export class Reloader {
     private validate_js_code = ({ code }: { code: string }): boolean => {
         try {
             parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
-
-            // oxlint-disable-next-line no-unused-vars
-        } catch (error_obj: unknown) {
-            return false;
+            return true;
+        } catch {
+            // Not valid as a classic script; fall through to check module syntax
         }
 
         try {
             parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
 
-            // oxlint-disable-next-line no-unused-vars
-        } catch (error_obj: unknown) {
+            return true;
+        } catch {
             return false;
         }
-
-        return true;
     };
 }
